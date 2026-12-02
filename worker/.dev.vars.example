@@ -1,0 +1,8 @@
+# Lokal sinov uchun: bu faylni .dev.vars deb nusxalang (git’ga tushmaydi)
+TELEGRAM_BOT_TOKEN=
+TELEGRAM_WEBHOOK_SECRET=
+SUPABASE_URL=https://xxxx.supabase.co
+SUPABASE_SERVICE_KEY=
+GEMINI_API_KEY=
+ADMIN_TELEGRAM_IDS=
+SETUP_SECRET=

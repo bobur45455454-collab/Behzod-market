@@ -1,0 +1,21 @@
+name = "behzod-market-api"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+
+# Ochiq (maxfiy bo‘lmagan) sozlamalar
+[vars]
+WEBAPP_URL = "https://bobur45455454-collab.github.io/Behzod-market/app/"
+ALLOWED_ORIGINS = "https://bobur45455454-collab.github.io"
+PRODUCT_IMAGES_BUCKET = "product-images"
+GEMINI_MODEL = "gemini-2.5-flash"
+MAPS_MAX_STOPS_PER_LINK = "10"
+INIT_DATA_MAX_AGE = "86400"
+
+# MAXFIY kalitlar bu yerga YOZILMAYDI. Ular quyidagi buyruqlar bilan qo‘yiladi:
+#   npx wrangler secret put TELEGRAM_BOT_TOKEN
+#   npx wrangler secret put TELEGRAM_WEBHOOK_SECRET
+#   npx wrangler secret put SUPABASE_URL
+#   npx wrangler secret put SUPABASE_SERVICE_KEY
+#   npx wrangler secret put GEMINI_API_KEY
+#   npx wrangler secret put ADMIN_TELEGRAM_IDS
+#   npx wrangler secret put SETUP_SECRET
