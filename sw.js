@@ -10,6 +10,8 @@ self.addEventListener("activate", e => {
 self.addEventListener("fetch", e => {
   const r = e.request, u = new URL(r.url);
   if (r.method !== "GET" || u.origin !== location.origin) return;
+  // Telegram Mini App (/app/) bu katalog keshidan foydalanmaydi
+  if (u.pathname.includes("/app/")) return;
   if (r.mode === "navigate" || u.pathname.endsWith(".html")) {
     // Avval internetdan (yangilanish uchun), bo'lmasa saqlanganidan
     e.respondWith(fetch(r, { cache: "no-cache" }).then(res => { const cp = res.clone(); caches.open(CACHE).then(c => c.put("./index.html", cp)); return res; })

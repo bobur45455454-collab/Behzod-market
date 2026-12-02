@@ -37,7 +37,7 @@ npx wrangler secret put TELEGRAM_WEBHOOK_SECRET  # o‘zingiz o‘ylab topgan uz
 npx wrangler secret put SUPABASE_URL             # https://xxxx.supabase.co
 npx wrangler secret put SUPABASE_SERVICE_KEY     # Supabase → Settings → API → service_role / secret key
 npx wrangler secret put GEMINI_API_KEY
-npx wrangler secret put ADMIN_TELEGRAM_IDS       # masalan: 123456789,987654321
+
 npx wrangler secret put SETUP_SECRET             # yana bir uzun tasodifiy matn
 npx wrangler deploy
 ```
@@ -66,6 +66,9 @@ Shogird: `GET /api/worker/orders/open`, `GET /api/worker/orders?scope=active|his
 
 Admin: `GET /api/admin/stats`, kategoriyalar (`GET/POST/PATCH/DELETE /api/admin/categories`, `POST …/reorder`), mahsulotlar (`GET/POST/PATCH/DELETE /api/admin/products`, `GET/POST …/:id/stock`), `POST /api/admin/images` (rasm + AI), buyurtmalar (`GET /api/admin/orders?q=&status=`, `GET …/:id`, `POST …/:id/confirm|cancel|assign`), shogirdlar (`GET/POST /api/admin/workers`, `GET/PATCH …/:id`, `POST …/:id/handover`), mijozlar (`GET /api/admin/customers`, `POST …/:id/block`)
 
-## Hali qilinmagan
-- 12-bo‘lim (zaxira nusxasi) — matn to‘liq kelgach.
-- Mini App interfeysi (2–4-bosqichlar).
+## Mini App interfeysi (`app/`)
+
+- Oddiy HTML/JS, yig‘ish (build) shart emas. GitHub Pages’da `https://bobur45455454-collab.github.io/Behzod-market/app/` manzilida ishlaydi (PR `main` ga qo‘shilgach).
+- Worker deploy qilingach, `app/config.js` dagi `API_URL` ga Worker manzilini yozing.
+- Bitta ilova: foydalanuvchi roliga qarab mijoz, shogird yoki admin paneli ochiladi. Bir nechta roli bo‘lsa, tepada almashtirgich chiqadi.
+- Interfeys sinovi: `NODE_PATH=$(npm root -g) node app/test/ui-smoke.mjs` (Playwright bilan, API soxtalashtirilgan).

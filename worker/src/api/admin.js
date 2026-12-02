@@ -70,7 +70,7 @@ export async function listProducts(ctx) {
   const q = cleanSearch(sp.get('q'));
   if (q) parts.push(`name=ilike.*${encodeURIComponent(q)}*`);
   if (sp.get('category_id')) parts.push(`category_id=eq.${toId(sp.get('category_id'))}`);
-  if (sp.get('low_stock') === '1') parts.push('order=stock_qty.asc');
+  if (sp.get('id')) parts.push(`id=eq.${toId(sp.get('id'))}`);
   parts.push(`limit=${Math.min(Number(sp.get('limit')) || 100, 200)}`, `offset=${Math.max(Number(sp.get('offset')) || 0, 0)}`);
   const rows = await ctx.db.select('products', parts.join('&'));
   return { products: rows.map((p) => ({ ...p, available_qty: p.stock_qty - p.reserved_qty })) };
