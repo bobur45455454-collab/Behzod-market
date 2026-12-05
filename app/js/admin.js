@@ -176,7 +176,7 @@ async function productForm(product) {
     const i = h('input', { type: 'checkbox', checked });
     return [i, h('label', { class: 'switch' }, i, h('span', {}, label))];
   };
-  const [avail, availEl] = toggle('Sotuvda', p.is_available ?? false);
+  const [avail, availEl] = toggle('Sotuvda', p.is_available ?? true);
   const [hidden, hiddenEl] = toggle('Yashirin (mijozlarga ko‘rinmaydi)', p.is_hidden ?? false);
   const [featured, featuredEl] = toggle('Tavsiya etilgan', p.is_featured ?? false);
 
@@ -187,33 +187,22 @@ async function productForm(product) {
     onchange: action(async () => {
       const f = file.files[0];
       if (!f) return;
-      clear(aiBox, h('div', { class: 'ai-box' }, '🤖 Rasm yuklanmoqda va AI tahlil qilmoqda…'));
+      clear(aiBox, h('div', { class: 'ai-box' }, 'Rasm yuklanmoqda…'));
       const form = new FormData();
       form.append('file', await shrink(f));
       const r = await api('/api/admin/images', { method: 'POST', form });
-      img = { image: r.image, image_hash: r.image_hash, ai_meta: r.ai.available ? r.ai : null };
+      img = { image: r.image, image_hash: r.image_hash, ai_meta: null };
       clear(preview, safeImg(r.image, '', 'preview'));
       clear(aiBox, aiPanel(r));
     }),
   });
 
   function aiPanel(r) {
-    const apply = () => {
-      if (r.ai.name) name.value = r.ai.name;
-      if (r.suggested_category_id) cat.value = String(r.suggested_category_id);
-      toast('AI taklifi qo‘llandi');
-    };
+    if (!r.warning && !r.duplicates.length && !r.similar.length) return null;
     return h('div', { class: 'ai-box' },
       r.warning ? h('div', { class: 'warn' }, '⚠️ ', r.warning) : null,
       r.duplicates.length || r.similar.length ? h('div', { class: 'dups' }, [...r.duplicates, ...r.similar].map((d) =>
-        h('div', { class: 'dup' }, safeImg(d.image, '', 'thumb'), h('span', { class: 'small' }, d.name)))) : null,
-      r.ai.available ? [
-        h('div', {}, '🤖 AI: ', h('b', {}, r.ai.name || '—'), r.ai.type ? ` (${r.ai.type})` : ''),
-        h('div', { class: 'small muted' }, 'Kategoriya taklifi: ', r.ai.suggested_category || '—',
-          r.suggested_category_id ? '' : r.ai.suggested_category ? ' (yangi kategoriya)' : ''),
-        h('button', { type: 'button', class: 'btn btn-outline btn-sm', onclick: apply }, 'Taklifni qo‘llash'),
-        h('div', { class: 'small muted' }, 'AI faqat taklif beradi. Sotuvga chiqarishni o‘zingiz tasdiqlaysiz.'),
-      ] : h('div', { class: 'small muted' }, `AI ishlamadi: ${r.ai.reason || ''}`));
+        h('div', { class: 'dup' }, safeImg(d.image, '', 'thumb'), h('span', { class: 'small' }, d.name)))) : null);
   }
 
   const save = action(async (e) => {

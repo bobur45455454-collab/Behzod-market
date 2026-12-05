@@ -485,57 +485,9 @@ async function createRoute(ctx) {
 }
 
 // src/lib/gemini.js
-function bytesToBase64(bytes) {
-  let bin = "";
-  const chunk = 32768;
-  for (let i = 0; i < bytes.length; i += chunk) bin += String.fromCharCode(...bytes.subarray(i, i + chunk));
-  return btoa(bin);
-}
 async function sha256Hex(bytes) {
   const d = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
   return Array.from(d, (b) => b.toString(16).padStart(2, "0")).join("");
-}
-async function analyzeProductImage(env, bytes, mimeType, categoryNames = []) {
-  if (!env.GEMINI_API_KEY) return { available: false, reason: "GEMINI_API_KEY sozlanmagan" };
-  const model = env.GEMINI_MODEL || "gemini-2.5-flash";
-  const prompt = [
-    "Sen O\u2018zbekistondagi do\u2018kon uchun mahsulot katalogi yordamchisisan.",
-    "Rasmdagi mahsulotni tahlil qil va FAQAT JSON qaytar:",
-    '{"name": "qisqa mahsulot nomi (o\u2018zbekcha, lotin)", "type": "mahsulot turi",',
-    ' "brand": "brend yoki null", "suggested_category": "quyidagi ro\u2018yxatdan eng mosi yoki yangi nom",',
-    ' "keywords": ["qidiruv uchun 3-6 ta so\u2018z"], "attributes": {"rang": "...", "hajm_yoki_ogirlik": "..."},',
-    ' "confidence": 0.0-1.0}',
-    `Mavjud kategoriyalar: ${categoryNames.length ? categoryNames.join(", ") : "(hali yo\u2018q)"}`
-  ].join("\n");
-  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
-    body: JSON.stringify({
-      contents: [{ parts: [{ inline_data: { mime_type: mimeType, data: bytesToBase64(bytes) } }, { text: prompt }] }],
-      generationConfig: { responseMimeType: "application/json", temperature: 0.2 }
-    })
-  });
-  if (!res.ok) {
-    console.warn("Gemini xato", res.status, await res.text().catch(() => ""));
-    return { available: false, reason: `Gemini javob bermadi (${res.status})` };
-  }
-  const data = await res.json();
-  const text = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("") || "";
-  try {
-    const parsed = JSON.parse(text);
-    return {
-      available: true,
-      name: String(parsed.name || "").slice(0, 120),
-      type: parsed.type ?? null,
-      brand: parsed.brand ?? null,
-      suggested_category: parsed.suggested_category ?? null,
-      keywords: Array.isArray(parsed.keywords) ? parsed.keywords.map(String).slice(0, 8) : [],
-      attributes: parsed.attributes && typeof parsed.attributes === "object" ? parsed.attributes : {},
-      confidence: Number(parsed.confidence) || null
-    };
-  } catch {
-    return { available: false, reason: "AI javobini o\u2018qib bo\u2018lmadi" };
-  }
 }
 
 // src/api/admin.js
@@ -632,7 +584,7 @@ async function createProduct(ctx) {
   const admin = requireAdmin(ctx);
   const body = await readJson(ctx.request);
   const row = productInput(body, false);
-  if (row.is_available === void 0) row.is_available = false;
+  if (row.is_available === void 0) row.is_available = true;
   if (row.image_hash && !body.force) {
     const dup = await ctx.db.select("products", `select=id,name,image&image_hash=eq.${encodeURIComponent(row.image_hash)}&deleted_at=is.null`);
     if (dup.length) throw new HttpError(409, "Bu rasm bilan mahsulot allaqachon bor", { code: "DUPLICATE_IMAGE", duplicates: dup });
@@ -705,16 +657,10 @@ async function uploadImage(ctx) {
   const imageHash = await sha256Hex(bytes);
   const bucket = ctx.env.PRODUCT_IMAGES_BUCKET || "product-images";
   const url = await ctx.db.uploadPublic(bucket, `products/${imageHash}.${ext}`, bytes, file.type);
-  const categories = await ctx.db.select("categories", "select=id,name&deleted_at=is.null");
-  const ai = await analyzeProductImage(ctx.env, bytes, file.type, categories.map((c) => c.name));
-  const terms = ai.available ? [ai.name, ai.type, ...ai.keywords || []].filter(Boolean) : [];
-  const matches = await ctx.db.rpc("find_similar_products", { p_admin: admin, p_hash: imageHash, p_terms: terms });
-  const suggested = ai.suggested_category ? categories.find((c) => c.name.toLowerCase() === String(ai.suggested_category).toLowerCase()) : null;
+  const matches = await ctx.db.rpc("find_similar_products", { p_admin: admin, p_hash: imageHash, p_terms: [] });
   return {
     image: url,
     image_hash: imageHash,
-    ai,
-    suggested_category_id: suggested?.id ?? null,
     duplicates: matches.exact,
     similar: matches.similar.filter((s) => !matches.exact.some((e) => e.id === s.id)),
     warning: matches.exact.length ? "Aynan shu rasm bilan mahsulot allaqachon bor" : matches.similar.length ? "O\u2018xshash mahsulotlar topildi, tekshirib ko\u2018ring" : null
@@ -1035,8 +981,8 @@ async function handle(request, env, execCtx) {
     return json({ error: e.message, ...e.extra }, e.status, cors);
   }
 }
-var src_default = { fetch: handle };
+var index_default = { fetch: handle };
 export {
-  src_default as default,
+  index_default as default,
   handle
 };
