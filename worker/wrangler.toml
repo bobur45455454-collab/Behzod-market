@@ -11,7 +11,7 @@ GEMINI_MODEL = "gemini-2.5-flash"
 MAPS_MAX_STOPS_PER_LINK = "10"
 INIT_DATA_MAX_AGE = "86400"
 # Adminlar Telegram ID lari (vergul bilan)
-ADMIN_TELEGRAM_IDS = "5394324911"
+ADMIN_TELEGRAM_IDS = "5394324911,964686511"
 
 # MAXFIY kalitlar bu yerga YOZILMAYDI. Ular quyidagi buyruqlar bilan qo‘yiladi:
 #   npx wrangler secret put TELEGRAM_BOT_TOKEN
