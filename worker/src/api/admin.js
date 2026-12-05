@@ -1,7 +1,7 @@
 // Admin paneli API.
 import { HttpError, readJson, toId, toIdList } from '../lib/http.js';
 import { cleanSearch } from '../lib/supabase.js';
-import { analyzeProductImage, sha256Hex } from '../lib/gemini.js';
+import { sha256Hex } from '../lib/gemini.js';
 
 function requireAdmin(ctx) {
   if (ctx.auth.user.role !== 'admin') throw new HttpError(403, 'Admin paneliga ruxsat yo‘q');
@@ -98,7 +98,7 @@ export async function createProduct(ctx) {
   const admin = requireAdmin(ctx);
   const body = await readJson(ctx.request);
   const row = productInput(body, false);
-  if (row.is_available === undefined) row.is_available = false; // sotuvga chiqarishni admin alohida tasdiqlaydi
+  if (row.is_available === undefined) row.is_available = true;
 
   if (row.image_hash && !body.force) {
     const dup = await ctx.db.select('products', `select=id,name,image&image_hash=eq.${encodeURIComponent(row.image_hash)}&deleted_at=is.null`);
@@ -162,7 +162,7 @@ export async function stockReport(ctx) {
   return { summary, movements };
 }
 
-// Rasm yuklash + AI tahlil + takrorlarni tekshirish
+// Rasm yuklash + takrorlarni tekshirish (AI ishlatilmaydi)
 const MAX_IMAGE = 5 * 1024 * 1024;
 const IMAGE_TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
 
@@ -180,20 +180,11 @@ export async function uploadImage(ctx) {
   const bucket = ctx.env.PRODUCT_IMAGES_BUCKET || 'product-images';
   const url = await ctx.db.uploadPublic(bucket, `products/${imageHash}.${ext}`, bytes, file.type);
 
-  const categories = await ctx.db.select('categories', 'select=id,name&deleted_at=is.null');
-  const ai = await analyzeProductImage(ctx.env, bytes, file.type, categories.map((c) => c.name));
-  const terms = ai.available ? [ai.name, ai.type, ...(ai.keywords || [])].filter(Boolean) : [];
-  const matches = await ctx.db.rpc('find_similar_products', { p_admin: admin, p_hash: imageHash, p_terms: terms });
-
-  const suggested = ai.suggested_category
-    ? categories.find((c) => c.name.toLowerCase() === String(ai.suggested_category).toLowerCase())
-    : null;
+  const matches = await ctx.db.rpc('find_similar_products', { p_admin: admin, p_hash: imageHash, p_terms: [] });
 
   return {
     image: url,
     image_hash: imageHash,
-    ai,
-    suggested_category_id: suggested?.id ?? null,
     duplicates: matches.exact,
     similar: matches.similar.filter((s) => !matches.exact.some((e) => e.id === s.id)),
     warning: matches.exact.length
