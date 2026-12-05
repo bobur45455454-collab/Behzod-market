@@ -24,7 +24,7 @@ Bu papkalar mavjud PWA katalog ilovasiga (`index.html`) tegmaydi.
 ## O‘rnatish
 
 ### 1. Supabase
-1. Supabase → **SQL Editor**: `supabase/migrations/001…005` fayllarini tartib bilan ishga tushiring. Qayta ishga tushirish xavfsiz.
+1. Supabase → **SQL Editor**: `supabase/ALL_IN_ONE.sql` ni to‘liq qo‘yib, Run bosing (yoki `migrations/000…005` ni tartib bilan). Yangi bo‘sh loyihada ham, mavjud jadvallar bilan ham ishlaydi. Qayta ishga tushirish xavfsiz.
 2. Agar 001 “id turi bigint emas” desa, to‘xtang va jadval tuzilishini yuboring.
 
 ### 2. Cloudflare Worker
