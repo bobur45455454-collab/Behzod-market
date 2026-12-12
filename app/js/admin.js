@@ -410,15 +410,44 @@ async function categoriesView() {
 
 function categorySheet(c) {
   const name = h('input', { type: 'text', value: c?.name || '', maxlength: 60 });
-  const image = h('input', { type: 'url', value: c?.image || '', placeholder: 'https://… (ixtiyoriy)' });
+  let image = c?.image || null;
+  const preview = h('div', { class: 'img-preview cat-preview' }, safeImg(image, '', 'preview'));
+  const removeBtn = h('button', {
+    type: 'button', class: 'btn btn-outline btn-sm', hidden: !image,
+    onclick: () => {
+      image = null;
+      clear(preview, safeImg(null, '', 'preview'));
+      removeBtn.hidden = true;
+    },
+  }, '🗑 Rasmni olib tashlash');
+  const file = h('input', {
+    type: 'file', accept: 'image/jpeg,image/png,image/webp', class: 'hidden-file',
+    onchange: action(async () => {
+      const f = file.files[0];
+      if (!f) return;
+      clear(preview, h('div', { class: 'preview img-empty small' }, 'Yuklanmoqda…'));
+      try {
+        const form = new FormData();
+        form.append('file', await shrink(f));
+        const r = await api('/api/admin/images', { method: 'POST', form });
+        image = r.image;
+      } finally {
+        clear(preview, safeImg(image, '', 'preview'));
+        removeBtn.hidden = !image;
+        file.value = '';
+      }
+    }),
+  });
   const active = h('input', { type: 'checkbox', checked: c ? c.is_active : true });
   sheet(c ? 'Kategoriyani tahrirlash' : 'Yangi kategoriya', (close) => h('div', {},
-    field('Nomi', name), field('Rasm havolasi', image),
+    h('label', { class: 'upload' }, preview, h('span', { class: 'btn btn-outline btn-sm' }, '📷 Rasm qo‘shish'), file),
+    removeBtn,
+    field('Nomi', name),
     h('label', { class: 'switch' }, active, h('span', {}, 'Mijozlarga ko‘rinadi')),
     h('button', {
       class: 'btn btn-primary btn-block',
       onclick: action(async () => {
-        const body = { name: name.value.trim(), image: image.value.trim() || null, is_active: active.checked };
+        const body = { name: name.value.trim(), image, is_active: active.checked };
         if (c) await patch(`/api/admin/categories/${c.id}`, body);
         else await post('/api/admin/categories', body);
         close();
