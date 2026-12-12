@@ -160,10 +160,7 @@ async function homeView() {
     c.featured.length ? [h('h3', { class: 'sec' }, '⭐ Tavsiya etilgan'), grid(c.featured)] : null,
     h('h3', { class: 'sec' }, '🆕 Yangi mahsulotlar'), grid(c.new));
 
-  return h('div', { class: 'page' },
-    h('header', { class: 'brand' }, h('img', { src: '../icon-192.png', class: 'logo', alt: '' }),
-      h('div', {}, h('b', {}, 'Behzod Market'), h('small', {}, 'Yetkazib berish bepul'))),
-    search, results, main);
+  return h('div', { class: 'page' }, search, results, main);
 }
 
 async function categoryView(cat) {

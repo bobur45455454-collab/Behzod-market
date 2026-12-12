@@ -59,6 +59,8 @@ function backend(role, registered) {
     if (p === '/api/admin/orders/10') return ok({ order: { ...order({}), workers: null, order_status_history: [{ field: 'status', to_value: 'new', created_at: new Date().toISOString(), actor_role: 'customer', users: { name: 'Ali' } }] } });
     if (p === '/api/admin/products') return ok({ products: db.products.map((x) => ({ ...x, stock_qty: x.available_qty, reserved_qty: 0, is_available: x.in_stock, low_stock_threshold: 5, categories: { name: 'Mevalar' } })) });
     if (p === '/api/admin/categories') return ok({ categories: db.categories });
+    if (p === '/api/admin/images') return ok({ image: 'https://img.test/cat.png', image_hash: 'abc', duplicates: [], similar: [], warning: null });
+    if (p === '/api/admin/categories/1' && req.method() === 'PATCH') { db.catPatch = body; Object.assign(db.categories[0], body); return ok({ category: db.categories[0] }); }
     if (p === '/api/admin/workers') return ok({ workers: [{ id: 1, name: 'Bek', phone: '+998933334455', telegram_id: 7001, is_active: true, user_id: 4, outstanding: 450000 }] });
     if (p === '/api/admin/workers/1') return ok({ worker: { id: 1, name: 'Bek', phone: '+998933334455', telegram_id: 7001, is_active: true },
       finance: { delivered_count: 12, collected_total: 1500000, handed_over_total: 1050000, outstanding_total: 450000, outstanding_count: 3,
@@ -90,6 +92,7 @@ async function open(role, registered, panel) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
   await ctx.addInitScript(tgStub);
   await ctx.route(/workers\.dev/, backend(role, registered));
+  await ctx.route(/img\.test/, (r) => r.fulfill({ status: 200, contentType: 'image/png', body: fs.readFileSync(path.join(ROOT, 'icon-192.png')) }));
   await ctx.route(/telegram\.org/, (r) => r.fulfill({ status: 200, contentType: 'text/javascript', body: '' }));
   const page = await ctx.newPage();
   page.on('pageerror', (e) => errors.push(`${role}: ${e.message}`));
@@ -151,6 +154,22 @@ await page.getByText('Mahsulotlar', { exact: true }).click();
 await page.getByText('+ Qo‘shish').click();
 await page.getByText('Yangi mahsulot').waitFor();
 await shot(page, '10-admin-product-form');
+await page.getByText('Yana', { exact: true }).click();
+await page.getByText('🗂 Kategoriyalar').click();
+await page.locator('.row-card', { hasText: 'Mevalar' }).getByLabel('Tahrirlash').click();
+await page.locator('.sheet input[type=file]').setInputFiles({ name: 'cat.png', mimeType: 'image/png', buffer: fs.readFileSync(path.join(ROOT, 'icon-192.png')) });
+await page.locator('.sheet img.preview').waitFor();
+await shot(page, '15-admin-category-image');
+await page.locator('.sheet').getByText('Saqlash').click();
+await page.waitForTimeout(300);
+assert(db.catPatch?.image === 'https://img.test/cat.png', 'kategoriya rasmi: ' + JSON.stringify(db.catPatch));
+await page.locator('.row-card', { hasText: 'Mevalar' }).locator('img.thumb').waitFor();
+await shot(page, '16-admin-categories');
+await page.close();
+page = await open('customer', true);
+await page.locator('.cat', { hasText: 'Mevalar' }).locator('img.cat-img').waitFor();
+assert(!(await page.locator('header.brand').count()), 'do‘kon sarlavhasi olib tashlangan');
+await shot(page, '17-home-search-top');
 await page.close();
 
 // 3. Shogird
