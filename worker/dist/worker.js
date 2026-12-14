@@ -1,5 +1,3 @@
-// Behzod Market Worker — bitta faylga yig'ilgan versiya (Cloudflare panelida 'Edit code' ga qo'yish uchun).
-// Manba: worker/src/. Qayta yig'ish: npx esbuild src/index.js --bundle --format=esm --outfile=dist/worker.js
 // src/lib/http.js
 var HttpError = class extends Error {
   constructor(status, message, extra = {}) {
@@ -51,7 +49,9 @@ var DB_MESSAGES = {
   BAD_PHONE: [400, "Telefon raqami noto\u2018g\u2018ri"],
   BAD_TELEGRAM_ID: [400, "Telegram ID noto\u2018g\u2018ri"],
   BAD_KIND: [400, "Amal turi noto\u2018g\u2018ri"],
-  EMPTY: [400, "Hech narsa tanlanmagan"]
+  EMPTY: [400, "Hech narsa tanlanmagan"],
+  BAD_ZONE: [400, "Yetkazish hududini tanlang"],
+  MIN_ORDER: [400, "Buyurtma summasi juda kam"]
 };
 function mapDbError(err) {
   const msg = String(err?.message || "");
@@ -63,6 +63,11 @@ function mapDbError(err) {
     if (code === "PRODUCT_UNAVAILABLE") extra.product_id = Number(detail[0]);
     if (code === "BELOW_RESERVED") extra.reserved_qty = Number(detail[0]);
     if (code === "BAD_STATE" && detail[0]) extra.order_number = Number(detail[0]);
+    if (code === "MIN_ORDER") {
+      Object.assign(extra, { min_order: Number(detail[0]), items_total: Number(detail[1]) });
+      const sum = (n) => Number(n).toLocaleString("ru-RU");
+      return new HttpError(known[0], `Mahsulotlar summasi kamida ${sum(extra.min_order)} so\u2018m bo\u2018lishi kerak (hozir ${sum(extra.items_total)} so\u2018m)`, extra);
+    }
     return new HttpError(known[0], known[1], extra);
   }
   if (err?.code === "23505") return new HttpError(409, "Bu yozuv allaqachon mavjud", { code: "DUPLICATE" });
@@ -214,7 +219,15 @@ function publicProduct(p) {
 var VISIBLE = "deleted_at=is.null&is_hidden=is.false&is_available=is.true";
 async function me(ctx) {
   const { user, worker, registered } = ctx.auth;
-  return { user, worker, registered, panels: panelsFor(ctx.auth) };
+  return { user, worker, registered, panels: panelsFor(ctx.auth), delivery: await deliveryRules(ctx) };
+}
+async function deliveryRules(ctx) {
+  try {
+    return await ctx.db.rpc("delivery_rules", {});
+  } catch (e) {
+    console.warn("delivery_rules o\u2018qilmadi", e);
+    return null;
+  }
 }
 function panelsFor(auth) {
   const panels = ["customer"];
@@ -263,7 +276,9 @@ async function createOrder(ctx) {
     p_lat: hasGps ? Number(loc.lat) : null,
     p_lng: hasGps ? Number(loc.lng) : null,
     p_accuracy: hasGps && Number.isFinite(Number(loc.accuracy)) ? Number(loc.accuracy) : null,
-    p_address: typeof body.address === "string" ? body.address.slice(0, 500) : null
+    p_address: typeof body.address === "string" ? body.address.slice(0, 500) : null,
+    // Hudud ko‘rsatilmasa (eski ilova) Ultarma deb olinadi: eng kam summa baribir tekshiriladi.
+    p_zone: typeof body.zone === "string" && body.zone ? body.zone.slice(0, 20) : "ultarma"
   });
   ctx.waitUntil(notifyAdminsNewOrder(ctx, order));
   return { order };
@@ -274,6 +289,7 @@ async function notifyAdminsNewOrder(ctx, order) {
     const u = ctx.auth.user;
     const text = `\u{1F195} Yangi buyurtma <b>#${order.order_number}</b>
 ${escapeHtml(u.name)} \xB7 ${escapeHtml(u.phone)}
+Hudud: ${order.delivery_zone === "other" ? "Boshqa qishloq" : "Ultarma"}` + (Number(order.delivery_fee) > 0 ? ` (yetkazish ${Number(order.delivery_fee).toLocaleString("ru-RU")} so\u2018m)` : " (bepul)") + `
 Summa: <b>${Number(order.total_price).toLocaleString("ru-RU")} so\u2018m</b>`;
     await Promise.all(admins.map((a) => sendMessage(ctx.env, a.telegram_id, text)));
   } catch (e) {
@@ -283,7 +299,7 @@ Summa: <b>${Number(order.total_price).toLocaleString("ru-RU")} so\u2018m</b>`;
 async function myOrders(ctx) {
   const rows = await ctx.db.select(
     "orders",
-    `select=id,order_number,created_at,status,total_price,address_text,map_url,order_items(product_id,product_name,unit_price,qty,line_total)&user_id=eq.${ctx.auth.user.id}&order=created_at.desc&limit=50`
+    `select=id,order_number,created_at,status,total_price,delivery_zone,delivery_fee,address_text,map_url,order_items(product_id,product_name,unit_price,qty,line_total)&user_id=eq.${ctx.auth.user.id}&order=created_at.desc&limit=50`
   );
   return { orders: rows };
 }
@@ -291,7 +307,7 @@ async function myOrder(ctx) {
   const id = toId(ctx.params.id);
   const order = await ctx.db.selectOne(
     "orders",
-    `select=id,order_number,created_at,status,total_price,address_text,map_url,order_items(product_id,product_name,unit_price,qty,line_total),order_status_history(field,to_value,created_at)&id=eq.${id}&user_id=eq.${ctx.auth.user.id}`
+    `select=id,order_number,created_at,status,total_price,delivery_zone,delivery_fee,address_text,map_url,order_items(product_id,product_name,unit_price,qty,line_total),order_status_history(field,to_value,created_at)&id=eq.${id}&user_id=eq.${ctx.auth.user.id}`
   );
   if (!order) throw new HttpError(404, "Buyurtma topilmadi");
   order.order_status_history = (order.order_status_history || []).filter((h) => h.field === "status");
@@ -393,7 +409,7 @@ function buildMapsLinks(ordered, start = null, maxStops = 10) {
 }
 
 // src/api/worker.js
-var ORDER_FIELDS = "id,order_number,created_at,status,payment_status,total_price,customer_name,customer_phone,lat,lng,address_text,map_url,assigned_at,on_route_at,delivered_at,collected_at,order_items(product_name,qty,unit_price,line_total)";
+var ORDER_FIELDS = "id,order_number,created_at,status,payment_status,total_price,delivery_zone,delivery_fee,customer_name,customer_phone,lat,lng,address_text,map_url,assigned_at,on_route_at,delivered_at,collected_at,order_items(product_name,qty,unit_price,line_total)";
 function requireWorker(ctx) {
   if (!ctx.auth.worker) throw new HttpError(403, "Shogirdlar paneliga ruxsat yo\u2018q");
   return ctx.auth.worker.id;
@@ -666,7 +682,7 @@ async function uploadImage(ctx) {
     warning: matches.exact.length ? "Aynan shu rasm bilan mahsulot allaqachon bor" : matches.similar.length ? "O\u2018xshash mahsulotlar topildi, tekshirib ko\u2018ring" : null
   };
 }
-var ADMIN_ORDER_FIELDS = "id,order_number,created_at,status,payment_status,total_price,customer_name,customer_phone,telegram_id,lat,lng,address_text,map_url,worker_id,workers(name,phone),is_legacy,cancel_reason,order_items(product_id,product_name,qty,unit_price,line_total)";
+var ADMIN_ORDER_FIELDS = "id,order_number,created_at,status,payment_status,total_price,delivery_zone,delivery_fee,customer_name,customer_phone,telegram_id,lat,lng,address_text,map_url,worker_id,workers(name,phone),is_legacy,cancel_reason,order_items(product_id,product_name,qty,unit_price,line_total)";
 async function listOrders(ctx) {
   requireAdmin(ctx);
   const sp = ctx.url.searchParams;

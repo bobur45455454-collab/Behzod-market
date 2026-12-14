@@ -26,6 +26,15 @@ function saveCart() {
 const cartCount = () => [...cart.values()].reduce((s, i) => s + i.qty, 0);
 const cartTotal = () => [...cart.values()].reduce((s, i) => s + i.qty * i.product.price, 0);
 
+// Yetkazish qoidalari serverdan (/api/me) keladi. Kelmasa: avvalgidek bepul, chegara yo‘q.
+const delivery = () => state.me?.delivery || null;
+const minOrder = () => Number(delivery()?.min_order) || 0;
+const zoneFee = (id) => Number(delivery()?.zones?.find((z) => z.id === id)?.fee) || 0;
+const feeText = (fee) => (fee > 0 ? money(fee) : 'Bepul');
+const belowMin = () => cartTotal() < minOrder();
+const minWarn = () => h('div', { class: 'warn' },
+  `Buyurtma uchun mahsulotlar kamida ${money(minOrder())} bo‘lishi kerak. Yana ${money(minOrder() - cartTotal())} ga mahsulot qo‘shing.`);
+
 function setQty(product, qty) {
   const max = product.available_qty;
   qty = Math.max(0, Math.min(qty, max));
@@ -198,15 +207,28 @@ function cartView() {
         h('div', { class: 'b green' }, money(p.price * qty))),
       stepper(qty, p.available_qty, (q) => { setQty(p, q); nav.refresh(); })))),
     h('div', { class: 'total-box' },
-      h('div', {}, h('span', {}, 'Yetkazib berish'), h('b', { class: 'green' }, 'Bepul')),
-      h('div', { class: 'grand' }, h('span', {}, 'Jami'), h('b', {}, money(cartTotal())))),
-    h('button', { class: 'btn btn-primary btn-block btn-lg', onclick: () => nav.push(checkoutView) }, 'Buyurtma berish'));
+      delivery()
+        ? h('div', {}, h('span', {}, 'Yetkazib berish'), h('b', { class: 'small' },
+          delivery().zones.map((z) => `${z.name}: ${feeText(Number(z.fee)).toLowerCase()}`).join(' · ')))
+        : h('div', {}, h('span', {}, 'Yetkazib berish'), h('b', { class: 'green' }, 'Bepul')),
+      h('div', { class: 'grand' }, h('span', {}, delivery() ? 'Mahsulotlar' : 'Jami'), h('b', {}, money(cartTotal())))),
+    belowMin() ? minWarn() : null,
+    h('button', { class: 'btn btn-primary btn-block btn-lg', disabled: belowMin(), onclick: () => nav.push(checkoutView) }, 'Buyurtma berish'));
 }
 
 // ------------------------------------------------------------ buyurtma berish
 function checkoutView() {
   // Joylashuv faqat shu buyurtma uchun olinadi va saqlanmaydi
   let location = null;
+  const zones = delivery()?.zones || [];
+  let zone = zones.some((z) => z.id === state.zone) ? state.zone : zones[0]?.id || null;
+  const feeEl = h('b', {});
+  const totalEl = h('b', {});
+  const zoneBtns = zones.map((z) => h('button', { type: 'button', class: 'btn', onclick: () => { zone = z.id; state.zone = z.id; paint(); } },
+    h('span', {}, z.name), h('span', { class: 'small' }, feeText(Number(z.fee)))));
+  const zonePick = zones.length
+    ? h('div', { class: 'card' }, h('div', { class: 'b' }, 'Qayerga yetkazamiz?'), h('div', { class: 'zone-pick' }, zoneBtns))
+    : null;
   const status = h('div', { class: 'loc-status muted' }, 'Joylashuv hali belgilanmagan');
   const address = h('textarea', { rows: 3, placeholder: 'Masalan: Chilonzor 9-kvartal, 12-uy, 3-podyezd, mo‘ljal: maktab yonida', maxlength: 500 });
   const manual = h('div', { class: 'manual', hidden: true }, field('Manzilni yozing', address, 'GPS ishlamasa yoki ruxsat bermasangiz'));
@@ -234,12 +256,15 @@ function checkoutView() {
   const submit = h('button', {
     class: 'btn btn-primary btn-block btn-lg',
     onclick: action(async () => {
+      if (zones.length && !zone) return toast('Yetkazish hududini tanlang', 'err');
+      if (belowMin()) return toast(`Mahsulotlar kamida ${money(minOrder())} bo‘lishi kerak`, 'err');
       if (!location && address.value.trim().length < 3) return toast('Joylashuvni belgilang yoki manzilni yozing', 'err');
       try {
         const r = await post('/api/orders', {
           items: [...cart.values()].map((i) => ({ product_id: i.product.id, qty: i.qty })),
           location,
           address: address.value.trim() || null,
+          zone,
         });
         cart.clear();
         saveCart();
@@ -263,10 +288,21 @@ function checkoutView() {
           nav.reset(cartView);
           return;
         }
+        if (e.data?.code === 'MIN_ORDER') { toast(e.message, 'err'); nav.reset(cartView); return; }
         throw e;
       }
     }),
-  }, `Tasdiqlash · ${money(cartTotal())}`);
+  });
+
+  function paint() {
+    const fee = zone ? zoneFee(zone) : 0;
+    zoneBtns.forEach((b, i) => b.classList.toggle('btn-primary', zones[i].id === zone));
+    feeEl.className = fee > 0 ? '' : 'green';
+    feeEl.textContent = feeText(fee);
+    totalEl.textContent = money(cartTotal() + fee);
+    submit.textContent = `Tasdiqlash · ${money(cartTotal() + fee)}`;
+  }
+  paint();
 
   const u = state.me.user;
   return h('div', { class: 'page' },
@@ -275,8 +311,10 @@ function checkoutView() {
       h('div', { class: 'kv' }, h('span', {}, 'Qabul qiluvchi'), h('b', {}, u.name)),
       h('div', { class: 'kv' }, h('span', {}, 'Telefon'), h('b', {}, u.phone)),
       h('div', { class: 'kv' }, h('span', {}, 'Mahsulotlar'), h('b', {}, `${cartCount()} ta`)),
-      h('div', { class: 'kv' }, h('span', {}, 'Yetkazib berish'), h('b', { class: 'green' }, 'Bepul')),
-      h('div', { class: 'kv grand' }, h('span', {}, 'Jami'), h('b', {}, money(cartTotal())))),
+      h('div', { class: 'kv' }, h('span', {}, 'Mahsulotlar summasi'), h('b', {}, money(cartTotal()))),
+      h('div', { class: 'kv' }, h('span', {}, 'Yetkazib berish'), feeEl),
+      h('div', { class: 'kv grand' }, h('span', {}, 'Jami'), totalEl)),
+    zonePick,
     h('div', { class: 'card' }, locBtn, status, showManual, manual),
     h('p', { class: 'muted small' }, 'To‘lov buyurtma yetkazilganda amalga oshiriladi.'),
     submit);
@@ -300,6 +338,8 @@ async function orderView(id) {
     h('div', { class: 'oc-top' }, h('h2', {}, `#${o.order_number}`), chip(STATUS, o.status)),
     h('div', { class: 'muted' }, dateTime(o.created_at)),
     h('div', { class: 'card' }, o.order_items.map((i) => h('div', { class: 'kv' }, h('span', {}, `${i.product_name} × ${i.qty}`), h('b', {}, money(i.line_total)))),
+      o.delivery_zone ? h('div', { class: 'kv' }, h('span', {}, `Yetkazib berish (${o.delivery_zone === 'other' ? 'boshqa qishloq' : 'Ultarma'})`),
+        h('b', { class: Number(o.delivery_fee) > 0 ? '' : 'green' }, feeText(Number(o.delivery_fee)))) : null,
       h('div', { class: 'kv grand' }, h('span', {}, 'Jami'), h('b', {}, money(o.total_price)))),
     o.address_text ? h('div', { class: 'card small' }, '📍 ', o.address_text) : null,
     h('h3', { class: 'sec' }, 'Holat tarixi'),

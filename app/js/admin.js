@@ -1,7 +1,7 @@
 // Admin paneli.
 import { h, clear, money, dateTime, chip, STATUS, PAY, safeImg, toast, sheet, empty, action, confirmBox, openLink, field, debounce, createNav } from './ui.js';
 import { api, get, post, patch, del, qs } from './api.js';
-import { stat } from './worker.js';
+import { stat, zoneLabel } from './worker.js';
 
 let nav;
 let refreshTimer;
@@ -95,6 +95,7 @@ async function orderView(id) {
       o.cancel_reason ? h('div', { class: 'kv' }, h('span', {}, 'Bekor sababi'), h('b', {}, o.cancel_reason)) : null),
     h('div', { class: 'card' },
       o.order_items.map((i) => h('div', { class: 'kv' }, h('span', {}, `${i.product_name} × ${i.qty}`), h('b', {}, money(i.line_total)))),
+      o.delivery_zone ? h('div', { class: 'kv' }, h('span', {}, 'Yetkazish'), h('b', {}, zoneLabel(o))) : null,
       h('div', { class: 'kv grand' }, h('span', {}, 'Jami'), h('b', {}, money(o.total_price)))),
     h('div', { class: 'card' },
       o.lat !== null ? h('div', { class: 'small muted' }, `GPS: ${o.lat.toFixed(5)}, ${o.lng.toFixed(5)}${o.location_accuracy ? ` (±${Math.round(o.location_accuracy)} m)` : ''}`) : null,

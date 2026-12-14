@@ -18,7 +18,11 @@ globalThis.fetch = async (url, init = {}) => {
     const role = roleOf[body.p_telegram_id] ?? 'customer';
     return new Response(JSON.stringify({ user: { id: body.p_telegram_id, role, name: 'X', phone: '+998', is_blocked: false }, registered: true, worker: null }));
   }
-  if (u.endsWith('/rpc/create_order')) return new Response(JSON.stringify({ message: 'OUT_OF_STOCK:7:2' }), { status: 400 });
+  if (u.endsWith('/rpc/create_order')) {
+    if (body.p_items?.[0]?.product_id === 8) return new Response(JSON.stringify({ message: 'MIN_ORDER:20000:16000' }), { status: 400 });
+    return new Response(JSON.stringify({ message: 'OUT_OF_STOCK:7:2' }), { status: 400 });
+  }
+  if (u.endsWith('/rpc/delivery_rules')) return new Response(JSON.stringify({ min_order: 20000, zones: [{ id: 'ultarma', name: 'Ultarma', fee: 0 }, { id: 'other', name: 'Boshqa qishloq', fee: 15000 }] }));
   if (u.endsWith('/rpc/admin_dashboard')) return new Response(JSON.stringify({ today_orders: 3 }));
   if (u.includes('/rest/v1/users')) return new Response('[]');
   return new Response('[]');
@@ -59,6 +63,29 @@ test('bazadagi xato o‘zbekcha xabarga aylanadi', async () => {
   assert.equal(r.data.available_qty, 2);
   const rpc = calls.find((c) => c.url.endsWith('/rpc/create_order'));
   assert.equal(rpc.body.p_user, 5001, 'foydalanuvchi ID si initData dan olinadi, so‘rov tanasidan emas');
+});
+
+test('yetkazish qoidalari /api/me da keladi', async () => {
+  const r = await req('/api/me', { tg: 5001 });
+  assert.equal(r.status, 200);
+  assert.equal(r.data.delivery.min_order, 20000);
+  assert.equal(r.data.delivery.zones[1].fee, 15000);
+});
+
+test('hudud bazaga uzatiladi, bo‘lmasa Ultarma olinadi', async () => {
+  calls.length = 0;
+  await req('/api/orders', { method: 'POST', tg: 5001, body: { items: [{ product_id: 7, qty: 1 }], address: 'X', zone: 'other' } });
+  await req('/api/orders', { method: 'POST', tg: 5001, body: { items: [{ product_id: 7, qty: 1 }], address: 'X' } });
+  const zones = calls.filter((c) => c.url.endsWith('/rpc/create_order')).map((c) => c.body.p_zone);
+  assert.deepEqual(zones, ['other', 'ultarma']);
+});
+
+test('eng kam summa xatosi tushunarli xabarga aylanadi', async () => {
+  const r = await req('/api/orders', { method: 'POST', tg: 5001, body: { items: [{ product_id: 8, qty: 1 }], address: 'X', zone: 'ultarma' } });
+  assert.equal(r.status, 400);
+  assert.equal(r.data.code, 'MIN_ORDER');
+  assert.equal(r.data.min_order, 20000);
+  assert.match(r.data.error ?? r.data.message, /20\s000/);
 });
 
 test('webhook maxfiy kalitsiz rad etiladi', async () => {

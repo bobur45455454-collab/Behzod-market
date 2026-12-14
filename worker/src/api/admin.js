@@ -197,7 +197,7 @@ export async function uploadImage(ctx) {
 
 // ------------------------------------------------------------------ Buyurtmalar
 const ADMIN_ORDER_FIELDS =
-  'id,order_number,created_at,status,payment_status,total_price,customer_name,customer_phone,telegram_id,' +
+  'id,order_number,created_at,status,payment_status,total_price,delivery_zone,delivery_fee,customer_name,customer_phone,telegram_id,' +
   'lat,lng,address_text,map_url,worker_id,workers(name,phone),is_legacy,cancel_reason,' +
   'order_items(product_id,product_name,qty,unit_price,line_total)';
 
