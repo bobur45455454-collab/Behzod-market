@@ -27,7 +27,17 @@ const VISIBLE = 'deleted_at=is.null&is_hidden=is.false&is_available=is.true';
 
 export async function me(ctx) {
   const { user, worker, registered } = ctx.auth;
-  return { user, worker, registered, panels: panelsFor(ctx.auth) };
+  return { user, worker, registered, panels: panelsFor(ctx.auth), delivery: await deliveryRules(ctx) };
+}
+
+/** Yetkazish hududlari, narxi va eng kam summa (bazadagi delivery_rules). */
+async function deliveryRules(ctx) {
+  try {
+    return await ctx.db.rpc('delivery_rules', {});
+  } catch (e) {
+    console.warn('delivery_rules o‘qilmadi', e);
+    return null;
+  }
 }
 
 export function panelsFor(auth) {
@@ -86,6 +96,8 @@ export async function createOrder(ctx) {
     p_lng: hasGps ? Number(loc.lng) : null,
     p_accuracy: hasGps && Number.isFinite(Number(loc.accuracy)) ? Number(loc.accuracy) : null,
     p_address: typeof body.address === 'string' ? body.address.slice(0, 500) : null,
+    // Hudud ko‘rsatilmasa (eski ilova) Ultarma deb olinadi: eng kam summa baribir tekshiriladi.
+    p_zone: typeof body.zone === 'string' && body.zone ? body.zone.slice(0, 20) : 'ultarma',
   });
 
   ctx.waitUntil(notifyAdminsNewOrder(ctx, order));
@@ -99,6 +111,8 @@ async function notifyAdminsNewOrder(ctx, order) {
     const text =
       `🆕 Yangi buyurtma <b>#${order.order_number}</b>\n` +
       `${escapeHtml(u.name)} · ${escapeHtml(u.phone)}\n` +
+      `Hudud: ${order.delivery_zone === 'other' ? 'Boshqa qishloq' : 'Ultarma'}` +
+      (Number(order.delivery_fee) > 0 ? ` (yetkazish ${Number(order.delivery_fee).toLocaleString('ru-RU')} so‘m)` : ' (bepul)') + `\n` +
       `Summa: <b>${Number(order.total_price).toLocaleString('ru-RU')} so‘m</b>`;
     await Promise.all(admins.map((a) => sendMessage(ctx.env, a.telegram_id, text)));
   } catch (e) {
@@ -109,7 +123,7 @@ async function notifyAdminsNewOrder(ctx, order) {
 export async function myOrders(ctx) {
   const rows = await ctx.db.select(
     'orders',
-    `select=id,order_number,created_at,status,total_price,address_text,map_url,` +
+    `select=id,order_number,created_at,status,total_price,delivery_zone,delivery_fee,address_text,map_url,` +
       `order_items(product_id,product_name,unit_price,qty,line_total)` +
       `&user_id=eq.${ctx.auth.user.id}&order=created_at.desc&limit=50`,
   );
@@ -120,7 +134,7 @@ export async function myOrder(ctx) {
   const id = toId(ctx.params.id);
   const order = await ctx.db.selectOne(
     'orders',
-    `select=id,order_number,created_at,status,total_price,address_text,map_url,` +
+    `select=id,order_number,created_at,status,total_price,delivery_zone,delivery_fee,address_text,map_url,` +
       `order_items(product_id,product_name,unit_price,qty,line_total),` +
       `order_status_history(field,to_value,created_at)` +
       `&id=eq.${id}&user_id=eq.${ctx.auth.user.id}`,

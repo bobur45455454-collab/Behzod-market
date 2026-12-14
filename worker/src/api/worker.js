@@ -4,7 +4,7 @@ import { sendMessage } from '../lib/telegram.js';
 import { optimizeRoute, buildMapsLinks } from '../lib/route.js';
 
 const ORDER_FIELDS =
-  'id,order_number,created_at,status,payment_status,total_price,customer_name,customer_phone,' +
+  'id,order_number,created_at,status,payment_status,total_price,delivery_zone,delivery_fee,customer_name,customer_phone,' +
   'lat,lng,address_text,map_url,assigned_at,on_route_at,delivered_at,collected_at,' +
   'order_items(product_name,qty,unit_price,line_total)';
 

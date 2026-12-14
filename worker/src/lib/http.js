@@ -56,6 +56,8 @@ const DB_MESSAGES = {
   BAD_TELEGRAM_ID: [400, 'Telegram ID noto‘g‘ri'],
   BAD_KIND: [400, 'Amal turi noto‘g‘ri'],
   EMPTY: [400, 'Hech narsa tanlanmagan'],
+  BAD_ZONE: [400, 'Yetkazish hududini tanlang'],
+  MIN_ORDER: [400, 'Buyurtma summasi juda kam'],
 };
 
 /** Bazadan kelgan 'CODE' yoki 'CODE:detal' xabarini HttpError ga aylantiradi. */
@@ -69,6 +71,11 @@ export function mapDbError(err) {
     if (code === 'PRODUCT_UNAVAILABLE') extra.product_id = Number(detail[0]);
     if (code === 'BELOW_RESERVED') extra.reserved_qty = Number(detail[0]);
     if (code === 'BAD_STATE' && detail[0]) extra.order_number = Number(detail[0]);
+    if (code === 'MIN_ORDER') {
+      Object.assign(extra, { min_order: Number(detail[0]), items_total: Number(detail[1]) });
+      const sum = (n) => Number(n).toLocaleString('ru-RU');
+      return new HttpError(known[0], `Mahsulotlar summasi kamida ${sum(extra.min_order)} so‘m bo‘lishi kerak (hozir ${sum(extra.items_total)} so‘m)`, extra);
+    }
     return new HttpError(known[0], known[1], extra);
   }
   if (err?.code === '23505') return new HttpError(409, 'Bu yozuv allaqachon mavjud', { code: 'DUPLICATE' });

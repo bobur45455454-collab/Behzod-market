@@ -17,6 +17,12 @@ export function mountWorker(root) {
 }
 const tab = (i, l, onclick) => h('button', { class: 'tab', onclick }, h('span', { class: 'tab-ico' }, i), h('span', {}, l));
 
+/** Yetkazish hududi va narxi, masalan: "Boshqa qishloq · yetkazish 15 000 so‘m". */
+export function zoneLabel(o) {
+  const fee = Number(o.delivery_fee) || 0;
+  return `${o.delivery_zone === 'other' ? 'Boshqa qishloq' : 'Ultarma'} · ${fee > 0 ? `yetkazish ${money(fee)} (summaga kirgan)` : 'yetkazish bepul'}`;
+}
+
 function orderInfo(o) {
   return [
     h('div', { class: 'oc-top' }, h('b', {}, `#${o.order_number}`), h('div', { class: 'chips' }, chip(STATUS, o.status),
@@ -25,6 +31,7 @@ function orderInfo(o) {
     h('div', { class: 'small' }, o.order_items.map((i) => `${i.product_name} × ${i.qty}`).join(', ')),
     h('div', { class: 'small muted' }, `${o.order_items.reduce((s, i) => s + i.qty, 0)} ta mahsulot · ${dateTime(o.created_at)}`),
     o.address_text ? h('div', { class: 'small' }, '📍 ', o.address_text) : null,
+    o.delivery_zone ? h('div', { class: 'small' }, '🚚 ', zoneLabel(o)) : null,
     h('div', { class: 'oc-sum' }, money(o.total_price)),
   ];
 }

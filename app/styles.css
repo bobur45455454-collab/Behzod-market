@@ -208,3 +208,7 @@ button.stat { cursor: pointer; }
 #toast { position: fixed; left: 50%; bottom: calc(var(--tabbar) + var(--safe-b) + 16px); transform: translate(-50%, 20px); opacity: 0; pointer-events: none; z-index: 60; background: var(--g900); color: #fff; padding: 10px 16px; border-radius: 12px; font-weight: 600; max-width: calc(100% - 32px); transition: .2s; text-align: center; }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
 #toast.err { background: var(--red); }
+
+/* Yetkazish hududi tanlovi */
+.zone-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.zone-pick .btn { flex-direction: column; gap: 2px; }
